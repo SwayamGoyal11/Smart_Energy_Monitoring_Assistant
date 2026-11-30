@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-14T02:39:32.701182+00:00",
+  "generated_at": "2026-11-30T14:24:23.402244+00:00",
   "experiment": {
     "name": "summer_heatwave_sensor_bias_evening_burst",
     "description": "Summer heatwave with humidity sensor bias and heavier evening appliance bursts, applied to the raw series; features rebuilt with the training code.",
@@ -41,7 +41,7 @@
   },
   "model": {
     "name": "energy-forecaster",
-    "version": "5",
+    "version": "1",
     "source": "registry:champion"
   },
   "drift_config": {
@@ -255,7 +255,7 @@
     "RMSE up 16.8% vs baseline (limit 10%)"
   ],
   "artifacts": {
-    "drift_report_html": "reports/evidence/heatwave_drift_report.html",
-    "drift_metrics_json": "reports/evidence/heatwave_drift_metrics.json"
+    "drift_report_html": "reports/evidence/drift_report.html",
+    "drift_metrics_json": "reports/evidence/drift_metrics.json"
   }
 }
