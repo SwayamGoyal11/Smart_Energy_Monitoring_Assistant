@@ -26,7 +26,7 @@ Release **v1.2.0**. Every artifact is linked from here; paths are relative to th
 | 1 | DVC dataset versioning | [`.dvc` pointer](energy-monitoring-mlops/data/raw/energydata_complete.csv.dvc), [`.dvc/config`](energy-monitoring-mlops/.dvc/config), [`fetch-dataset` action](.github/actions/fetch-dataset/action.yml) | [`dataset_validation.json`](energy-monitoring-mlops/reports/evidence/dataset_validation.json) | `dvc pull`, or CI's MD5 check against the pointer |
 | 2 | EDA and leak-free features | [`01_eda.ipynb`](energy-monitoring-mlops/notebooks/01_eda.ipynb), [`feature_engineering.py`](energy-monitoring-mlops/src/features/feature_engineering.py) | [Model card §2-3](energy-monitoring-mlops/docs/model_card.md#2-data) | `pytest tests/test_data.py` |
 | 3 | Baselines and benchmarks | [`run_pipeline.py`](energy-monitoring-mlops/run_pipeline.py), [`hurdle.py`](energy-monitoring-mlops/src/models/hurdle.py) | [`model_comparison.csv`](energy-monitoring-mlops/reports/evidence/model_comparison.csv) (Phase 1 baselines), [model card §4](energy-monitoring-mlops/docs/model_card.md#4-quantitative-evaluation) | `python run_pipeline.py` |
-| 4 | MLflow tracking and quality-gated registry | [`registry.py`](energy-monitoring-mlops/src/models/registry.py), [`quality_gates.py`](energy-monitoring-mlops/src/models/quality_gates.py), [`run_registry.py`](energy-monitoring-mlops/run_registry.py) | Registry audit (23 versions, `@champion` v5) in [`retraining_lifecycle.md`](energy-monitoring-mlops/reports/evidence/retraining_lifecycle.md#3-live-registry-audit); [`serving_metadata.json`](energy-monitoring-mlops/models/champion/serving_metadata.json) | `python -m mlflow ui --backend-store-uri sqlite:///mlflow.db` (local store, not committed) |
+| 4 | MLflow tracking and quality-gated registry | [`registry.py`](energy-monitoring-mlops/src/models/registry.py), [`quality_gates.py`](energy-monitoring-mlops/src/models/quality_gates.py), [`run_registry.py`](energy-monitoring-mlops/run_registry.py) | Historical registry audit (23 versions, `@champion` v5) in [`retraining_lifecycle.md`](energy-monitoring-mlops/reports/evidence/retraining_lifecycle.md#3-live-registry-audit); [`serving_metadata.json`](energy-monitoring-mlops/models/champion/serving_metadata.json) | `python -m mlflow ui --backend-store-uri sqlite:///mlflow.db` (local store, not committed) |
 | 5 | ZenML pipeline runs | [`zenml_pipeline.py`](energy-monitoring-mlops/pipelines/zenml_pipeline.py), [`run_zenml.py`](energy-monitoring-mlops/run_zenml.py) | [ZenML wrapper guide](energy-monitoring-mlops/docs/zenml_wrapper.md) | [Running the ZenML pipeline](#running-the-zenml-pipeline-windows-powershell) |
 | 6 | Automated test suite | [`tests/`](energy-monitoring-mlops/tests/) (289 tests: data, features, hurdle, validation, registry, API, monitoring, drift experiment, retraining flow, deployment config) | CI "PyTest suite" job | `python -m pytest` |
 | 7 | Docker image and Compose stack | [`Dockerfile`](energy-monitoring-mlops/Dockerfile), [`docker-compose.yml`](energy-monitoring-mlops/docker-compose.yml), [`.dockerignore`](energy-monitoring-mlops/.dockerignore) | [Deployment runbook](energy-monitoring-mlops/docs/deployment.md), `tests/test_deployment.py` | `docker compose up --build -d` |
@@ -39,7 +39,7 @@ Release **v1.2.0**. Every artifact is linked from here; paths are relative to th
 | 14 | Model card, governance and limitations | [`model_card.md`](energy-monitoring-mlops/docs/model_card.md) | intended use, guardrails, evaluation, retraining rule, rollback, limitations | n/a |
 
 **Key results.**
-- **Champion:** two-stage hurdle v5. Validation RMSE 59.66 / MAE 24.63 / R² 0.582; test RMSE 62.56 / MAE 26.21 / R² 0.526.
+- **Exported champion:** two-stage hurdle v1. Validation RMSE 59.66 / MAE 24.63 / R² 0.582; test RMSE 62.56 / MAE 26.21 / R² 0.526.
 - **Persistence baseline:** test RMSE 66.85.
 - **Heatwave drift experiment:** RMSE rises to 73.06 Wh (+16.8%) and breaks the 65 Wh gate, so retraining triggers. The unshifted baseline does not trigger it.
 
@@ -509,7 +509,7 @@ curl -s -X POST http://localhost:8000/predict -H "Content-Type: application/json
 Response:
 
 ```json
-{"target_timestamp": "2026-10-27T21:30:00", "predicted_appliances_wh": 50.0, "model_name": "energy-forecaster", "model_version": "5"}
+{"target_timestamp": "2026-10-27T21:30:00", "predicted_appliances_wh": 50.0, "model_name": "energy-forecaster", "model_version": "1"}
 ```
 
 To use real cURL from Windows PowerShell, call `curl.exe` explicitly and send the body from a file. Windows PowerShell 5.1 strips the inner double quotes from inline JSON arguments, and the API then returns `JSON decode error`. Quote `"@payload.json"`, because a bare `@` is PowerShell's splatting operator.
@@ -615,7 +615,7 @@ The shifts are applied to the raw series and features are rebuilt, so lags and g
 python scripts/run_drift_experiment.py            # --dry-run to print without writing
 ```
 
-| Champion v5 | RMSE | MAE | R² | Drifted features | Retrain |
+| Historical heatwave evaluation (v5) | RMSE | MAE | R² | Drifted features | Retrain |
 |---|---|---|---|---|---|
 | Baseline (test split) | 62.56 | 26.21 | 0.526 | 20/21 (seasonal) | no |
 | Heatwave scenario | 73.06 | 30.66 | 0.633 | 20/21, mean score 2.25 vs 0.95 | **yes** |
@@ -712,7 +712,7 @@ energy-monitoring-mlops/
 
 - [x] PyTest suite (243 tests at the end of Phase 2; 289 after Phase 3)
 - [x] Model-risk quality gates against fixed thresholds and the persistence baseline
-- [x] Two-stage hurdle model promoted as champion (`energy-forecaster` v5)
+- [x] Two-stage hurdle model exported as champion (`energy-forecaster` v1)
 - [x] MLflow Model Registry with `staging` / `champion` aliases
 - [x] FastAPI inference service with Pydantic contract validation
 - [x] Prometheus metrics, alert rules and Grafana dashboard

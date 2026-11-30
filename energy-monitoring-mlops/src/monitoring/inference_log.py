@@ -8,7 +8,7 @@ dataset the drift report compares against the training reference.
 
 Record layout (keys in LOG_COLUMNS order, plus "event"):
     {"event": "inference", "logged_at": "...", "target_timestamp": "...",
-     "model_version": "5", "<feature>": <float>, ..., "prediction": 63.2}
+     "model_version": "1", "<feature>": <float>, ..., "prediction": 63.2}
 
 load_inference_log() also reads logs written by earlier CSV-based versions.
 """

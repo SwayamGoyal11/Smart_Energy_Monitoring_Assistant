@@ -2,13 +2,15 @@
 
 | | |
 |---|---|
-| **Model** | `energy-forecaster` **v5**, alias `@champion` (MLflow Model Registry) |
+| **Model** | `energy-forecaster` **v1**, alias `@champion` (current exported bundle) |
 | **Type** | Two-stage hurdle: `LogisticRegression` regime classifier + `HistGradientBoostingRegressor` burst regressor (`src/models/hurdle.py`) |
 | **Run** | `e78a36504a434cfa832213de713c6278`; quality gate **passed** on validation and test |
-| **Serving bundle** | `models/champion/` (exported by `scripts/export_champion.py`, verified byte-identical to the registry in [`retraining_lifecycle.md`](../reports/evidence/retraining_lifecycle.md)) |
+| **Serving bundle** | `models/champion/` (exported November 30, 2026; see `serving_metadata.json`). The earlier verification is recorded in [`retraining_lifecycle.md`](../reports/evidence/retraining_lifecycle.md). |
 | **Release** | `v1.2.0` (Phase 3: monitoring, drift experiment and governance) |
 
 ---
+
+The current exported version is v1; v5/v23 references below describe historical evaluations and audits. MLflow version numbers belong to each registry store. Starting the UI or API, exporting an existing champion, and running drift checks do not create versions. `run_registry.py` and `run_zenml.py` train and register new candidates. Check `/model-info` for the version actually served.
 
 ## 1. Model Overview and Intended Use
 
@@ -92,7 +94,7 @@ All metrics are on chronological held-out splits, with MAE and RMSE in Wh per 10
 
 | Model | Val MAE | Val RMSE | Val $R^2$ | Test MAE | Test RMSE | Test $R^2$ | Gates |
 |---|---|---|---|---|---|---|---|
-| **Two-Stage Hurdle (champion v5)** | **24.63** | **59.66** | **0.582** | **26.21** | 62.56 | 0.526 | pass |
+| **Two-Stage Hurdle (historical champion v5 evaluation)** | **24.63** | **59.66** | **0.582** | **26.21** | 62.56 | 0.526 | pass |
 | Linear Regression | 28.40 | 60.22 | 0.574 | 27.24 | **60.91** | **0.551** | pass |
 | Persistence Baseline | 26.15 | 66.44 | 0.481 | 26.75 | 66.85 | 0.459 | n/a |
 | Random Forest | 33.43 | 65.07 | 0.503 | 45.24 | 76.85 | 0.285 | fail |
@@ -126,10 +128,10 @@ Promotion (`register_candidate()` in `src/models/registry.py`, driven by `run_re
 3. `@champion` moves only if the candidate's validation RMSE is **strictly lower** than the incumbent champion's. Ties and worse candidates stay at `@staging`, so a retrain cannot silently replace production with an equal or weaker model.
 4. CI runs the gates on every push and pull request (quality-gate job). A change that drops every candidate below threshold fails the build.
 
-**Registry state (audited in [`retraining_lifecycle.md`](../reports/evidence/retraining_lifecycle.md)):**
-- 23 versions are registered. `@champion` is v5 (val RMSE 59.6618) and `@staging` is v23.
+**Historical registry snapshot (audited November 14, 2026 in [`retraining_lifecycle.md`](../reports/evidence/retraining_lifecycle.md)):**
+- At that audit, 23 versions were registered: `@champion` was v5 (val RMSE 59.6618) and `@staging` was v23.
 - The only failed candidate (XGBoost v3) holds no alias.
-- 21 other versions passed the gates but have a validation RMSE no better than v5's: its own re-logs (v1, v4), the current `@staging` v23, and every later retrain. A Hurdle retrain with the current code reaches val RMSE 59.6986, which does not displace the champion.
+- 21 other versions passed the gates but have a validation RMSE no better than v5's: its own re-logs (v1, v4), that snapshot's `@staging` v23, and every later retrain. A Hurdle retrain with the current code reaches val RMSE 59.6986, which does not displace the champion.
 - Versions 4 and 5 re-log the fitted v1 model to refresh its recorded dependencies (v5 records the inference-only requirements from `requirements-serve.txt`). They carry a `relogged_from` tag. Because their metrics are identical, a tie cannot win the strict comparison, so they were moved to `@champion` by hand.
 
 ---
@@ -158,7 +160,7 @@ Promotion (`register_candidate()` in `src/models/registry.py`, driven by `run_re
 Every served prediction is appended to `INFERENCE_LOG_PATH` as one JSON Lines record (`src/monitoring/inference_log.py`):
 
 ```json
-{"event": "inference", "logged_at": "...", "target_timestamp": "...", "model_version": "5", "<32 features>": ..., "prediction": 63.2}
+{"event": "inference", "logged_at": "...", "target_timestamp": "...", "model_version": "1", "<32 features>": ..., "prediction": 63.2}
 ```
 
 Rejected requests are not logged. The log is the "current" window for drift checks. `scripts/simulate_traffic.py` replays real dataset rows (mixed standby and burst batches, optionally with invalid payloads) against a local or remote API and writes the same format.
@@ -180,7 +182,7 @@ Drift alone is not enough on purpose. The unshifted test split already drifts se
 ### 6.5 Deliberate drift experiment (evidence)
 `scripts/run_drift_experiment.py` applies a summer heatwave scenario to the raw series and rebuilds features, so lags and ground truth stay consistent. The scenario is +8 °C on `T1`, `T2`, `T3`, `T6` and `T_out`; −18% on `RH_1`, `RH_2`, `RH_3`, `RH_6` and `RH_out`; and evening appliance load ×1.5 + 50 Wh from 17:00 to 22:59. It then scores the same timestamps as the test split.
 
-| Window (champion v5) | RMSE | MAE | $R^2$ | Drifted features (mean score) | Retrain |
+| Window (historical champion v5 evaluation) | RMSE | MAE | $R^2$ | Drifted features (mean score) | Retrain |
 |---|---|---|---|---|---|
 | Baseline test split | 62.56 | 26.21 | 0.526 | 20/21 (0.95) | no |
 | Heatwave scenario | **73.06** | 30.66 | 0.633 | 20/21 (2.25) | **yes** |

@@ -8,6 +8,8 @@ drift trigger -> retrain candidates -> quality gates (val + test) -> @staging
               -> models/champion/ -> Docker image / Render redeploy -> /health reports version
 ```
 
+> Historical snapshot: the checks and v5/v23 aliases below were recorded on November 14, 2026. The current bundle metadata was exported on November 30, 2026 and identifies champion v1 with the same run ID, `e78a36504a434cfa832213de713c6278`. These historical checks have not been rerun or renumbered. The drift trigger JSON can be refreshed independently; check its generation time before comparing it with this report. See `models/champion/serving_metadata.json` and the API `/model-info` for current serving details.
+
 ## 1. Drift trigger
 
 Source: `reports/evidence/retraining_trigger_evidence.json` (experiment `summer_heatwave_sensor_bias_evening_burst`, 2,960 rows, 2016-05-07 to 2016-05-27, model energy-forecaster v5).
@@ -127,7 +129,7 @@ Final sandbox aliases: `@champion` = v1, `@staging` = v3.
 - **Docker / compose:** the Dockerfile copies `models/champion/` into the image, and compose also mounts it read-only at `MODEL_LOCAL_PATH`, so a new champion is served after `docker compose up -d --build` (or a container restart for the mount).
 - **CI/CD and Render:** the bundle is committed, so a push to `main` runs CI (tests and quality gates), and on success CD (`.github/workflows/cd.yml`) publishes `ghcr.io/<owner>/energy-forecaster-api` (`:latest`, `:sha-<short>`) with the new champion baked in. The Render service is redeployed from the repository/image (its configuration lives in Render, not in this repo), after which `/health` reports the new `model_version`.
 
-Committed bundle: energy-forecaster **v5** (hurdle, gate passed), run `e78a36504a434cfa832213de713c6278`, exported 2026-11-13T07:38:33.421057+00:00. Recorded val RMSE 59.6618, test RMSE 62.5553; reproduced from the bundle on the test split: RMSE 62.5553, MAE 26.2072, R² 0.5263.
+Bundle at the time of this audit: energy-forecaster **v5** (hurdle, gate passed), run `e78a36504a434cfa832213de713c6278`, exported 2026-11-13T07:38:33.421057+00:00. Recorded val RMSE 59.6618, test RMSE 62.5553; reproduced from the bundle on the test split: RMSE 62.5553, MAE 26.2072, R² 0.5263.
 
 | Check | Result | Detail |
 |---|---|---|
