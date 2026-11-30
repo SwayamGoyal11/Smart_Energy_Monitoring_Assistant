@@ -31,7 +31,7 @@ Release **v1.2.0**. Every artifact is linked from here; paths are relative to th
 | 6 | Automated test suite | [`tests/`](energy-monitoring-mlops/tests/) (289 tests: data, features, hurdle, validation, registry, API, monitoring, drift experiment, retraining flow, deployment config) | CI "PyTest suite" job | `python -m pytest` |
 | 7 | Docker image and Compose stack | [`Dockerfile`](energy-monitoring-mlops/Dockerfile), [`docker-compose.yml`](energy-monitoring-mlops/docker-compose.yml), [`.dockerignore`](energy-monitoring-mlops/.dockerignore) | [Deployment runbook](energy-monitoring-mlops/docs/deployment.md), `tests/test_deployment.py` | `docker compose up --build -d` |
 | 8 | GitHub Actions CI/CD to GHCR | [`ci.yml`](.github/workflows/ci.yml), [`cd.yml`](.github/workflows/cd.yml) | [Actions runs](https://github.com/SwayamGoyal11/Smart_Energy_Monitoring_Assistant/actions); image `ghcr.io/swayamgoyal11/energy-forecaster-api` | badges above; [CI/CD](#cicd) |
-| 9 | Live API deployment | FastAPI [`app.py`](energy-monitoring-mlops/src/api/app.py); self-contained image with the baked champion bundle [`models/champion/`](energy-monitoring-mlops/models/champion/) | Render service, configured in the Render dashboard; no Render config file or service URL is committed ([runbook](energy-monitoring-mlops/docs/deployment.md#hosted-deployment-render)) | `GET /health` reports `model_version: "5"`; `python scripts/simulate_traffic.py --url <service url>` |
+| 9 | Live API deployment | FastAPI [`app.py`](energy-monitoring-mlops/src/api/app.py); self-contained image with the baked champion bundle [`models/champion/`](energy-monitoring-mlops/models/champion/) | Render service, configured in the Render dashboard; no Render config file or service URL is committed ([runbook](energy-monitoring-mlops/docs/deployment.md#hosted-deployment-render)) | `GET /health` reports the loaded model version; `python scripts/simulate_traffic.py --url <service url>` |
 | 10 | Prometheus and Grafana observability | [`metrics.py`](energy-monitoring-mlops/src/monitoring/metrics.py), [`prometheus.yml`](energy-monitoring-mlops/prometheus/prometheus.yml), [`alerts.yml`](energy-monitoring-mlops/prometheus/alerts.yml), [dashboard JSON](energy-monitoring-mlops/grafana/provisioning/dashboards/json/energy-forecaster.json) | [Metrics and dashboard](#metrics-and-dashboard) | http://localhost:9090, http://localhost:3000 after `docker compose up` |
 | 11 | Structured logging and traffic simulation | [`inference_log.py`](energy-monitoring-mlops/src/monitoring/inference_log.py) (JSON Lines), [`simulate_traffic.py`](energy-monitoring-mlops/scripts/simulate_traffic.py) | `tests/test_monitoring.py` | [Replay realistic traffic](#replay-realistic-traffic) |
 | 12 | Deliberate drift experiment and Evidently reports | [`run_drift_experiment.py`](energy-monitoring-mlops/scripts/run_drift_experiment.py), [`drift.py`](energy-monitoring-mlops/src/monitoring/drift.py) | [`heatwave_drift_report.html`](energy-monitoring-mlops/reports/evidence/heatwave_drift_report.html), [`heatwave_drift_metrics.json`](energy-monitoring-mlops/reports/evidence/heatwave_drift_metrics.json), [`retraining_trigger_evidence.json`](energy-monitoring-mlops/reports/evidence/retraining_trigger_evidence.json) | `python scripts/run_drift_experiment.py` |
@@ -90,7 +90,7 @@ flowchart LR
 
 ## Production champion: two-stage hurdle model
 
-The serving model is **`energy-forecaster` version 5** (alias `@champion`; `@staging` points at the latest gated candidate, currently v23), a two-stage hurdle model (`src/models/hurdle.py`) built for the target's heavy standby skew: the median interval is 60 Wh and about 79% of intervals sit at or below 100 Wh, with short bursts up to ~1,080 Wh.
+The current exported serving bundle identifies **`energy-forecaster` version 1**, alias `@champion`, in `models/champion/serving_metadata.json` (exported November 30, 2026). Earlier registry evidence records champion v5 and staging v23; those are historical values from that local store. MLflow version numbers belong to the registry store, and the version actually served can be checked at `/model-info`. The model is a two-stage hurdle model (`src/models/hurdle.py`) built for the target's heavy standby skew: the median interval is 60 Wh and about 79% of intervals sit at or below 100 Wh, with short bursts up to ~1,080 Wh.
 
 1. **Stage 1, regime classifier:** standardized logistic regression predicts whether the interval is an active burst (`Appliances > 100 Wh`, ~22% of training intervals).
 2. **Stage 2, load-intensity regressor:** a HistGradientBoosting regressor trained on active intervals only.
@@ -245,6 +245,8 @@ md5sum data/raw/energydata_complete.csv                            # 69ef922b5fc
 
 ### 3. Train, gate and export
 
+Use this workflow when training new candidates. For routine startup with an existing model and database, skip training and use the service commands below.
+
 **PowerShell or bash**
 
 ```bash
@@ -257,11 +259,25 @@ python scripts/export_champion.py
 - `run_registry.py` trains hurdle + linear_regression, applies the gates and registers them. Add `--models hurdle linear_regression random_forest xgboost` to train every candidate.
 - `export_champion.py` copies `@champion` to `models/champion/`, which is what the container serves.
 
+| Command | Effect on runs and model versions | When to run |
+|---|---|---|
+| `python run_pipeline.py` | Trains benchmarks and creates experiment runs; does not register model versions | When refreshing the benchmark comparison |
+| `python run_registry.py` | Trains and registers new candidate versions on each run | When intentionally evaluating new model candidates |
+| `python run_zenml.py` | Runs training and registration through ZenML, creating candidate versions | When intentionally running the training pipeline |
+| `python scripts/export_champion.py` | Copies the existing champion and refreshes export metadata; creates no model version | When the exported bundle is missing or the selected champion has changed |
+| `python -m mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000` | Displays the existing database; creates no training runs or model versions | Whenever you want to inspect MLflow |
+| `docker compose up -d` | Starts services using the existing model; creates no model versions | For routine API and monitoring startup |
+| `python -m src.monitoring.drift` | Refreshes drift reports using the existing model; creates no model versions | When you want updated monitoring reports |
+
+Git changes do not determine whether an export is needed. If `models/champion/` already contains a working export and the champion has not changed, skip exporting again. The API tries the registry's champion, then staging, then the local exported model; the MLflow UI does not need to be running for the API to load a model.
+
 Browse runs and the registry at http://localhost:5000 with:
 
 ```bash
 python -m mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000
 ```
+
+Run this from `energy-monitoring-mlops/` to open the existing `mlflow.db`. Neither training script nor the export script is required to open the UI. A fresh clone does not include the local database or its saved runs.
 
 ### 4. Run the tests and lint
 
@@ -391,9 +407,11 @@ These IDs and local runs are specific to this checkout; a fresh clone generates 
 
 ## Running the API
 
-The image does not bake in a model. It serves the MLflow model directory mounted at `/app/models/champion`, so export one first (step 3 above); a new champion ships without a rebuild.
+The image includes the exported `models/champion/` bundle for standalone deployments. Compose mounts the local bundle over `/app/models/champion`, so ensure that export exists before startup; export again only when it is missing or the selected champion changes. With Compose, a new exported champion can be loaded by restarting the API without rebuilding the image.
 
 ### Full stack: API + Prometheus + Grafana (Docker Compose)
+
+Run Compose from `energy-monitoring-mlops/`, where `docker-compose.yml` lives; running it from the repository root without `-f` produces `no configuration file provided`.
 
 **PowerShell**
 
@@ -410,6 +428,8 @@ docker compose ps
 ```
 
 Wait until `docker compose ps` shows the `energy-api` container as `healthy` (about 30 seconds).
+
+For later startup with an existing model and built images, use `docker compose up -d`. Add `--build` after changes that require rebuilding the application image. `docker compose ps` is an optional status check. Set `GRAFANA_ADMIN_PASSWORD` in any new terminal before creating or recreating Grafana when you want that configured password; commands in an already running stack are unnecessary just to keep it running.
 
 | Service | URL | Notes |
 |---|---|---|
@@ -546,7 +566,7 @@ Script options and what each split's replay shows are under [Replay realistic tr
 
 ### Drift reports (Evidently)
 
-Drift compares a current window of model inputs and predictions against the training split. Calendar features are excluded, since production data always comes from a later date than training. Generate `data/processed/features.csv` first with `python run_pipeline.py`.
+Drift compares a current window of model inputs and predictions against the training split. Calendar features are excluded, since production data always comes from a later date than training. It uses `data/processed/features.csv` when available and compatible, otherwise rebuilding features from the raw dataset without training. The command updates `reports/evidence/drift_report.html` and `drift_metrics.json`; it is optional for service startup and does not retrain or register a model.
 
 To use the held-out test split as a stand-in for production traffic (**PowerShell or bash**):
 
