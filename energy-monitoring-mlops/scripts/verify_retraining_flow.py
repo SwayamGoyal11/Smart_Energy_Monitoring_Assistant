@@ -466,7 +466,7 @@ def render_report(trigger: Section, registry: Section, sandbox: Optional[Section
             f"`{REGISTERED_MODEL}` in the project MLflow registry: {len(registry.data.get('versions', []))} versions, "
             f"`@{CHAMPION_ALIAS}` = v{a.get(CHAMPION_ALIAS)}, `@{STAGING_ALIAS}` = v{a.get(STAGING_ALIAS)}. "
             f"{registry.data.get('held_back', 0)} other versions passed the gates but have a validation RMSE no better "
-            "than the champion's (including its own re-logs and the current `@staging`), so none of them "
+            "than the champion's (including the current `@staging`), so none of them "
             "could take `@champion`.",
             "",
             "| Version | Model | Gate | Val RMSE | Test RMSE | Aliases | Note |",
@@ -478,8 +478,7 @@ def render_report(trigger: Section, registry: Section, sandbox: Optional[Section
                      f"{_fmt(v['test_rmse'], 4)} | {', '.join('@' + x for x in v['aliases']) or '-'} | {note} |")
         L += [
             "",
-            "Versions 4 and 5 re-log the fitted v1 model to refresh its recorded dependencies; they carry a "
-            "`relogged_from` tag and were moved to `@champion` by hand, since a tie cannot win the strict comparison.",
+            "Registry rows and aliases above are read from the selected store; no fixed version count is assumed.",
             "",
         ]
         L += _checks_table(registry) + [""]

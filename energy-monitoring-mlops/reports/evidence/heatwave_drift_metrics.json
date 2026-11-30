@@ -181,7 +181,6 @@
   },
   "model": {
     "name": "energy-forecaster",
-    "version": "5",
     "source": "registry:champion"
   }
 }
