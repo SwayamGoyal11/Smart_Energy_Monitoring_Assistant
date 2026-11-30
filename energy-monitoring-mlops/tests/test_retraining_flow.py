@@ -24,7 +24,7 @@ from scripts.verify_retraining_flow import (
 from src.data.load_data import load_raw_data
 from src.features.feature_engineering import build_feature_matrix, chronological_split, get_X_y
 from src.models.registry import CHAMPION_ALIAS, STAGING_ALIAS, register_candidate
-from src.models.train import EXPERIMENT_NAME
+from src.models.train import EXPERIMENT_NAME, PROJECT_ROOT
 from src.validation.input_validation import validate_feature_frame
 
 MODEL_NAME = "energy-forecaster-flow-test"
@@ -215,4 +215,9 @@ def test_committed_report_is_current():
     with open(path, encoding="utf-8") as f:
         report = f.read()
     assert "**FAIL**" not in report
-    assert "checks passed" in report
+    with open(os.path.join(PROJECT_ROOT, "models", "champion", "serving_metadata.json"), encoding="utf-8") as f:
+        metadata = json.load(f)
+    # This is a registry summary, not a claim that a fresh policy replay passed.
+    assert f"| v{metadata['model_version']} |" in report
+    assert f"`{metadata['run_id']}`" in report
+    assert f"`{metadata['exported_at']}`" in report
