@@ -152,7 +152,46 @@ all four completed steps and these output artifact nodes:
 | log_and_register | registration_result |
 
 Click an artifact node or a step's outputs to inspect its type, version, and
-lineage. Artifact records are verified through the server; rendering file previews
-from their original Windows paths inside the Linux container is not verified.
-The container shares the existing store; it does not migrate artifact paths or
-change the Windows training environment.
+lineage. The Linux dashboard needs aliases for the Windows artifact paths.
+After creating or recreating the container, run from the project directory:
+
+```powershell
+Get-Content -Raw scripts/repair_zenml_dashboard_paths.py |
+  docker exec -i energy-zenml-dashboard python -
+docker restart energy-zenml-dashboard
+# Wait for the dashboard to become ready, then verify the previews:
+Get-Content -Raw scripts/repair_zenml_dashboard_paths.py |
+  docker exec -i energy-zenml-dashboard python -
+```
+
+The repair links the recorded Windows config root to `/zenconfig`, and the
+server's default artifact root to the same mounted artifact store. ZenML 0.98.0
+resolves requested filenames but compares them against an unresolved store root;
+the script backs up and patches that container module to resolve the local root
+as well. It also normalizes Windows drive paths with backslashes before checking
+the bounds, so step logs can be read from Linux. Artifact access remains
+restricted to the store root. This package fix
+is confined to the dashboard container; Windows environments are unchanged.
+
+On December 1, 2026, all 74 visualizations across 53 existing artifacts loaded
+successfully through the dashboard API, including DataFrame describe/sample CSVs.
+Existing run records and artifact files are preserved. The repair survives
+container restarts; reapply it if the container is recreated or its image changes.
+
+### Registration receipts after registry version changes
+
+ZenML's `registration_result` is a saved receipt, not a live registry query.
+If MLflow registrations have been renumbered, reconcile receipts by exact run ID:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/reconcile_zenml_registration_receipts.py
+# Review the proposed matches, then apply:
+.\.venv\Scripts\python.exe scripts/reconcile_zenml_registration_receipts.py --apply
+```
+
+The script backs up each changed receipt beside its `data.json` file. It only
+updates a version when the same run has exactly one current registration for
+`energy-forecaster`; historical receipts without a matching registration remain
+unchanged. It reads MLflow without modifying its database or aliases.
+The latest receipt for run `e2f2af48b7dc4f0a8fbc68252b5fd7c3` was reconciled
+from the historical version 23 to the current version 2 on December 1, 2026.
